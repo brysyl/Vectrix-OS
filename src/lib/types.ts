@@ -1,4 +1,5 @@
 export type ExecutionMode = "LIVE" | "SIMULATION";
+export type SandboxMode = "LIVE_SANDBOX" | "ISOLATED_WORKER";
 export type RunStatus = "PROVEN" | "PENDING HITL" | "REJECTED";
 export type PatchOp = {
   op: "REPLACE" | "ADD" | "REMOVE" | "RENAME";
@@ -18,6 +19,9 @@ export type ProofReceipt = {
   patch_operations: PatchOp[];
   sandbox_id: string;
   execution_mode: ExecutionMode;
+  run_record: unknown;
+  sandbox_result: unknown;
+  approval_decision: string;
   approver: string;
   timestamp: string;
   sha256: string;
@@ -41,6 +45,9 @@ export type AuditRun = {
     stdout: string;
     stderr: string;
     provider: string;
+    mode: SandboxMode;
+    provider_error?: string;
+    cleanup_error?: string;
   };
   proof?: ProofReceipt;
 };

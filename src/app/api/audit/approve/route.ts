@@ -22,6 +22,9 @@ export async function POST(request: NextRequest) {
     patch_operations: run.patch_operations,
     sandbox_id: run.sandbox.sandbox_id,
     execution_mode: run.execution_mode,
+    run_record: structuredClone(run),
+    sandbox_result: structuredClone(run.sandbox),
+    approval_decision: "approve",
     approver: body.approver || "operator@vectrix.local",
     timestamp,
   });

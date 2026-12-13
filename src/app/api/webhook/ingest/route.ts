@@ -3,38 +3,13 @@ import { deterministicHeal } from "@/lib/healer";
 import { saveRun } from "@/lib/ledger";
 import { createProof } from "@/lib/proof";
 import { resolveKey } from "@/lib/provider";
-import type { AuditRun, PatchOp } from "@/lib/types";
+import type { AuditRun } from "@/lib/types";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, x-session-gemini-key, x-session-sandcovery-key, x-session-wellknown-key",
+  "Access-Control-Allow-Headers": "Content-Type, x-session-gemini-key, x-session-sandcovery-key, x-session-wellknown-key, x-session-auto-approve",
 };
-
-function applyOperations(input: unknown, operations: PatchOp[]): unknown {
-  const healed = structuredClone(input);
-  const resolve = (path: string): { parent: Record<string, unknown>; key: string } => {
-    const segments = path.replace(/^\//, "").split("/").filter(Boolean);
-    const key = segments.pop()!;
-    let parent = healed as Record<string, unknown>;
-    for (const segment of segments) {
-      const next = parent[segment];
-      if (typeof next !== "object" || next === null) throw new Error(`Invalid patch path: ${path}`);
-      parent = next as Record<string, unknown>;
-    }
-    return { parent, key };
-  };
-  for (const operation of operations) {
-    const { parent, key } = resolve(operation.path);
-    if (operation.op === "REMOVE") delete parent[key];
-    else if (operation.op === "RENAME") {
-      const source = resolve(operation.from || operation.path);
-      parent[key] = source.parent[source.key];
-      delete source.parent[source.key];
-    } else parent[key] = operation.value;
-  }
-  return healed;
-}
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: cors });
@@ -45,6 +20,7 @@ export async function POST(request: NextRequest) {
   const source = typeof input?.type === "string" ? input.type : "custom-json";
   const geminiKey = resolveKey(request, "gemini");
   const sandKey = resolveKey(request, "sandcovery");
+  const autoApprove = process.env.AUTO_APPROVE_HIGH_RISK === "true" || request.headers.get("x-session-auto-approve") === "true";
   let reasoning: Awaited<ReturnType<typeof deterministicHeal>> & { execution_mode: "LIVE" | "SIMULATION" } = {
     ...deterministicHeal(input),
     execution_mode: "SIMULATION",
@@ -70,16 +46,14 @@ export async function POST(request: NextRequest) {
     body: JSON.stringify({ input_payload: input, patch_operations: reasoning.patch_operations }),
   });
   const sandbox = await sandboxResponse.json();
-  const healedPayload = reasoning.execution_mode === "LIVE"
-    ? applyOperations(input, reasoning.patch_operations)
-    : sandbox.healed_payload || reasoning.healed_payload;
+  const healedPayload = sandbox.healed_payload || reasoning.healed_payload;
   const runId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const timestamp = new Date().toISOString();
   const run: AuditRun = {
     id: runId,
     timestamp,
     source,
-    status: reasoning.risk === "low" ? "PROVEN" : "PENDING HITL",
+    status: sandbox.exit_code === 0 && (reasoning.risk === "low" || autoApprove) ? "PROVEN" : "PENDING HITL",
     execution_mode: reasoning.execution_mode,
     input_payload: input,
     healed_payload: healedPayload,
@@ -94,17 +68,24 @@ export async function POST(request: NextRequest) {
       stdout: sandbox.stdout,
       stderr: sandbox.stderr,
       provider: sandbox.provider,
+      mode: sandbox.mode,
+      ...(sandbox.provider_error ? { provider_error: sandbox.provider_error } : {}),
+      ...(sandbox.cleanup_error ? { cleanup_error: sandbox.cleanup_error } : {}),
     },
   };
 
   if (run.status === "PROVEN") {
+    const approvalDecision = reasoning.risk === "low" ? "auto-approve-low-risk" : "auto-approve-high-risk";
     run.proof = await createProof({
       input_payload: run.input_payload,
       healed_payload: run.healed_payload,
       patch_operations: run.patch_operations,
       sandbox_id: run.sandbox.sandbox_id,
       execution_mode: run.execution_mode,
-      approver: "auto-approve-low-risk",
+      run_record: structuredClone(run),
+      sandbox_result: structuredClone(sandbox),
+      approval_decision: approvalDecision,
+      approver: approvalDecision,
       timestamp,
     });
   }

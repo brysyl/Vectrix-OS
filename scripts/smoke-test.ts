@@ -46,6 +46,33 @@ async function main() {
   });
   const mcpData = await mcp.json();
   await assert(mcpData.result?.tools?.length === 4, "MCP tools/list did not return four tools");
+  const mcpRun = await fetch(`${baseUrl}/api/mcp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "run_sandboxed_agent",
+        arguments: {
+          payload: {
+            type: "charge.succeeded",
+            data: { object: { id: "ch_mcp_001", amount: "42.50", currency: "usd", metadata: { order_reference: "ORD-MCP" } } },
+          },
+          patch_operations: [
+            { op: "REPLACE", path: "/data/object/amount", value: 4250 },
+            { op: "REPLACE", path: "/data/object/currency", value: "USD" },
+            { op: "ADD", path: "/data/object/captured", value: true },
+            { op: "RENAME", path: "/data/object/metadata/order_id", from: "/data/object/metadata/order_reference" },
+          ],
+        },
+      },
+    }),
+  });
+  const mcpRunData = await mcpRun.json();
+  const mcpRunResult = JSON.parse(mcpRunData.result?.content?.[0]?.text || "{}");
+  await assert(mcpRunResult.exit_code === 0, "MCP run_sandboxed_agent did not execute successfully");
 
   const discover = await fetch(`${baseUrl}/api/wellknown/discover`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   const discoverData = await discover.json();
@@ -54,7 +81,10 @@ async function main() {
   const webhook = await fetch(`${baseUrl}/api/webhook/ingest`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "charge.succeeded", data: { object: { amount: 4250, currency: "USD", captured: true } } }),
+    body: JSON.stringify({
+      type: "charge.succeeded",
+      data: { object: { id: "ch_smoke_001", amount: 4250, currency: "USD", captured: true, metadata: { order_id: "ORD-SMOKE" } } },
+    }),
   });
   const webhookData = await webhook.json();
   await assert(webhookData.run?.proof?.sha256, "Webhook did not generate a proof receipt");
@@ -66,6 +96,7 @@ async function main() {
 
   console.log("SMOKE PASS");
   console.log(`MCP tools: ${mcpData.result.tools.length}`);
+  console.log(`MCP sandbox exit: ${mcpRunResult.exit_code}`);
   console.log(`Connectors: ${discoverData.connectors.length}`);
   console.log(`Proof: ${sha256}`);
 }

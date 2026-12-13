@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 3000",
     "typecheck": "tsc --noEmit",
-    "test:smoke": "tsx scripts/smoke-test.ts"
+    "test:smoke": "tsx scripts/smoke-test.ts",
+    "verify:sandbox": "tsx scripts/verify-sandbox-agent.ts"
   },
   "dependencies": {
     "next": "15.5.29",

@@ -28,6 +28,10 @@ function json(value: unknown) {
   return JSON.stringify(value, null, 2);
 }
 
+function outputTail(value: string, lines = 6) {
+  return value.split("\n").filter(Boolean).slice(-lines).join("\n");
+}
+
 function Badge({ children, tone = "cyan" }: { children: React.ReactNode; tone?: "cyan" | "emerald" | "rose" | "amber" }) {
   const colors = { cyan: "text-cyan border-cyan/30", emerald: "text-emerald border-emerald/30", rose: "text-rose border-rose/30", amber: "text-amber border-amber/30" };
   return <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold tracking-wider ${colors[tone]}`}>{children}</span>;
@@ -74,6 +78,7 @@ export default function Page() {
     ...(geminiKey ? { "x-session-gemini-key": geminiKey } : {}),
     ...(sandKey ? { "x-session-sandcovery-key": sandKey } : {}),
     ...(wellknownKey ? { "x-session-wellknown-key": wellknownKey } : {}),
+    ...(autoApprove ? { "x-session-auto-approve": "true" } : {}),
   });
 
   async function ingest(payload: unknown, label: string) {
@@ -86,6 +91,9 @@ export default function Page() {
       setActive(data.run);
       log(`REASON ${data.run.risk.toUpperCase()} risk · ${data.run.drifts.length} drift(s)`);
       log(`ACT ${data.run.sandbox.sandbox_id} · ${data.run.sandbox.duration_ms}ms`);
+      log(`SANDBOX ${data.run.sandbox.mode} exit=${data.run.sandbox.exit_code}`);
+      if (data.run.sandbox.stdout) log(outputTail(data.run.sandbox.stdout));
+      if (data.run.sandbox.stderr) log(`STDERR ${outputTail(data.run.sandbox.stderr)}`);
       if (data.run.status === "PROVEN") log(`PROVE SHA-256 receipt sealed`);
       else log("HITL operator review required");
       await refresh();
@@ -154,7 +162,7 @@ export default function Page() {
             <div className="mt-1 text-[10px] tracking-[0.22em] text-slate-500">REASON → CONNECT → ACT → PROVE</div>
           </div>
           <div className="flex items-center gap-3">
-            <Badge tone={active?.execution_mode === "LIVE" ? "emerald" : "amber"}>{active?.execution_mode || "SIMULATION"} MODE</Badge>
+            <Badge tone={active?.sandbox.mode === "LIVE_SANDBOX" ? "emerald" : "amber"}>{active?.sandbox.mode || active?.execution_mode || "SIMULATION"} MODE</Badge>
             <button onClick={() => setDrawer(true)} className="rounded border border-cyan/40 px-3 py-2 text-xs text-cyan hover:bg-cyan/10">Configure Keys & Webhook</button>
           </div>
         </div>
@@ -233,14 +241,31 @@ export default function Page() {
               <pre className="mono max-h-[310px] overflow-auto p-4 text-[11px] leading-5 text-slate-300">
                 {tab === "Received" ? json(active?.input_payload || {}) : tab === "Proposed" ? json(active?.healed_payload || {}) : json(active?.patch_operations || [])}
               </pre>
+              {active && (
+                <div className="border-t border-slate-800 p-4">
+                  <div className="mb-2 flex flex-wrap gap-2 text-[10px] text-slate-500">
+                    <span>{active.sandbox.sandbox_id}</span>
+                    <span>{active.sandbox.mode}</span>
+                    <span>exit={active.sandbox.exit_code}</span>
+                    <span>{active.sandbox.duration_ms}ms</span>
+                  </div>
+                  <pre className="mono max-h-32 overflow-auto rounded bg-black/30 p-3 text-[9px] text-emerald">{outputTail(active.sandbox.stdout) || "No stdout"}</pre>
+                  {active.sandbox.stderr && <pre className="mono mt-2 max-h-20 overflow-auto rounded bg-black/30 p-3 text-[9px] text-rose">{outputTail(active.sandbox.stderr)}</pre>}
+                </div>
+              )}
             </Panel>
             {active?.status === "PENDING HITL" && (
               <Panel title="HUMAN APPROVAL GATE">
                 <div className="p-4">
-                  <div className="mb-3 flex items-center justify-between"><span className="text-xs text-slate-300">Medium/high-risk mutation paused for review</span><label className="text-[10px] text-slate-500">Auto-Approve Low-Risk <input type="checkbox" checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)} className="ml-2 accent-cyan" /></label></div>
+                  <div className="mb-3 flex items-center justify-between"><span className="text-xs text-slate-300">Medium/high-risk mutation paused for review</span><label className="text-[10px] text-slate-500">Auto-Approve High-Risk <input type="checkbox" checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)} className="ml-2 accent-cyan" /></label></div>
                   <div className="mb-3 grid grid-cols-2 gap-2">
                     <pre className="mono max-h-28 overflow-auto rounded bg-black/30 p-2 text-[9px] text-slate-400">{json(active.input_payload)}</pre>
                     <pre className="mono max-h-28 overflow-auto rounded bg-black/30 p-2 text-[9px] text-cyan">{json(active.patch_operations)}</pre>
+                  </div>
+                  <div className="mb-3 rounded border border-slate-800 bg-black/20 p-3">
+                    <div className="mb-2 text-[10px] text-slate-500">{active.sandbox.sandbox_id} · {active.sandbox.mode} · exit={active.sandbox.exit_code} · {active.sandbox.duration_ms}ms</div>
+                    <pre className="mono max-h-24 overflow-auto text-[9px] text-emerald">{outputTail(active.sandbox.stdout) || "No stdout"}</pre>
+                    {active.sandbox.stderr && <pre className="mono mt-2 max-h-16 overflow-auto text-[9px] text-rose">{outputTail(active.sandbox.stderr)}</pre>}
                   </div>
                   <div className="flex gap-3">
                     <button disabled={busy} onClick={() => decision("approve")} className="rounded bg-emerald px-4 py-2 text-xs font-semibold text-obsidian">Approve & Commit Patch</button>
