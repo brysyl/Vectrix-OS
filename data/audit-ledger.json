@@ -1,0 +1,63 @@
+[
+  {
+    "id": "hist-001",
+    "timestamp": "2026-12-12T18:42:11.000Z",
+    "source": "stripe:charge.succeeded",
+    "status": "PROVEN",
+    "execution_mode": "SIMULATION",
+    "input_payload": {
+      "type": "charge.succeeded",
+      "data": {
+        "object": {
+          "amount": "42.50",
+          "currency": "usd",
+          "captured": false,
+          "metadata": { "order_reference": "ORD-1842" }
+        }
+      }
+    },
+    "healed_payload": {
+      "type": "charge.succeeded",
+      "data": {
+        "object": {
+          "amount": 4250,
+          "currency": "USD",
+          "captured": true,
+          "metadata": { "order_id": "ORD-1842" }
+        }
+      }
+    },
+    "patch_operations": [
+      { "op": "REPLACE", "path": "/data/object/amount", "value": 4250 },
+      { "op": "REPLACE", "path": "/data/object/currency", "value": "USD" }
+    ],
+    "drifts": [
+      {
+        "field_path": "data.object.amount",
+        "violation_type": "type_mismatch",
+        "severity": "high",
+        "confidence": 0.99
+      }
+    ],
+    "root_cause": "Pre-seeded historical demonstration run.",
+    "risk": "high",
+    "sandbox": {
+      "sandbox_id": "sbx_historical_001",
+      "duration_ms": 18,
+      "exit_code": 0,
+      "stdout": "assertions passed",
+      "stderr": "",
+      "provider": "local"
+    },
+    "proof": {
+      "input_payload": {},
+      "healed_payload": {},
+      "patch_operations": [],
+      "sandbox_id": "sbx_historical_001",
+      "execution_mode": "SIMULATION",
+      "approver": "operator@vectrix.local",
+      "timestamp": "2026-12-12T18:42:11.000Z",
+      "sha256": "preseeded"
+    }
+  }
+]

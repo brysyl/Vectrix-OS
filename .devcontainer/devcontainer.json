@@ -1,0 +1,15 @@
+{
+  "name": "Vectrix OS",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Vectrix OS",
+      "onAutoForward": "openPreview"
+    }
+  },
+  "postCreateCommand": "npm install",
+  "remoteEnv": {
+    "PORT": "3000"
+  }
+}
